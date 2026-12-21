@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plantão NOC</title>
+<style>
+:root{color-scheme:light;--fundo:#e8eef2;--painel:#fff;--texto:#152733;--suave:#526775;--linha:#b9c8d1;--acao:#0b63a8;--alarme:#c42b1c;--ok:#1d7a4c}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--fundo:#0f1f2b;--painel:#182d3c;--texto:#e6eff5;--suave:#9db3c2;--linha:#35506340;--acao:#6cbcff;--alarme:#ff7a6b;--ok:#67d49b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fundo);color:var(--texto);font:16px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:20px 16px}
+h1{font-size:2rem;margin:0 0 4px}
+h2{font-size:1.2rem;margin:0 0 8px}
+p{margin:8px 0}
+.suave{color:var(--suave)}
+.painel{background:var(--painel);border:1px solid var(--linha);border-radius:6px;padding:16px;margin-top:16px}
+.alarme{border-left:8px solid var(--alarme)}
+.luz{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--alarme);margin-right:8px;animation:pisca 1s steps(2) infinite}
+@keyframes pisca{50%{opacity:.2}}
+@media (prefers-reduced-motion:reduce){.luz{animation:none}}
+button{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:var(--painel);border:2px solid var(--linha);border-radius:6px;padding:12px;margin-top:10px;cursor:pointer}
+button:hover:enabled,button:focus-visible{border-color:var(--acao)}
+button:disabled{cursor:default}
+button.certo{border-color:var(--ok)}
+button.errado{border-color:var(--alarme)}
+pre{white-space:pre-wrap;background:var(--fundo);padding:12px;border-radius:6px;font-size:.9rem}
+.placar{display:flex;justify-content:space-between;gap:12px;margin-top:16px;font-weight:600}
+.grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:20px}
+.grade button{margin:0;text-align:center;border-top:6px solid var(--acao);transition:transform .15s}
+.grade button:hover{transform:translateY(-4px)}
+.icone{display:block;font-size:2.4rem}
+.topo{background:#0b3552;color:#fff;border-radius:12px;padding:24px 20px}
+.topo p{margin-bottom:0}
+.acerto{animation:pulo .6s}
+.erro{animation:treme .5s}
+@keyframes pulo{40%{transform:scale(1.04);box-shadow:0 0 0 10px #2fbf7155}}
+@keyframes treme{20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
+.selo{position:fixed;top:40%;left:50%;font-size:7rem;pointer-events:none;animation:selo .9s forwards}
+@keyframes selo{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}30%{opacity:1;transform:translate(-50%,-50%) scale(1.2)}100%{opacity:0;transform:translate(-50%,-120%) scale(1)}}
+@media (prefers-reduced-motion:reduce){.acerto,.erro,.selo,.luz{animation:none}.selo{display:none}}
+</style>
+</head>
+<body>
+<main id="tela" aria-live="polite"></main>
+<script>
+/* Cada passo: pergunta + opções [texto, pontos, explicação]. 10 = correta.
+   Para criar um cenário, copie um bloco e edite. */
+const CENARIOS = [
+ {nome:"PON caída", alarme:"18 ONUs offline na PON 0/3",
+  passos:[
+   {p:"Qual é a primeira ação?",o:[
+    ["Verificar na OLT o status das ONUs e o motivo da queda",10,"Primeiro confirme o alcance e a causa: falta de sinal ou falta de energia."],
+    ["Reiniciar a OLT",-10,"Derruba todos os clientes, inclusive os das PONs saudáveis."],
+    ["Ligar para cada cliente",0,"Consome tempo e não mostra a causa."]]},
+   {p:"A OLT mostra perda de sinal (LOS) em todas. Nenhuma indica falta de energia. E agora?",o:[
+    ["Trocar o SFP sem outros testes",0,"É possível, mas ainda falta evidência."],
+    ["Acionar o campo com a PON, o trecho afetado e o horário da queda",10,"LOS em massa sugere rompimento ou falha no trecho comum. O campo precisa desses dados."],
+    ["Esperar 30 minutos para ver se volta",-5,"A queda em massa não deve ficar sem escalonamento."]]},
+   {p:"O campo foi acionado. O que falta?",o:[
+    ["Encerrar o chamado",-10,"O serviço ainda está fora."],
+    ["Abrir incidente único e avisar o atendimento",10,"Evita chamados duplicados e informa os clientes."],
+    ["Abrir 18 chamados separados",-5,"Gera ruído e dificulta o acompanhamento."]]}],
+  runbook:"1. Conferir status e motivo da queda na OLT\n2. Separar LOS de falta de energia\n3. Acionar o campo com PON, trecho e horário\n4. Abrir incidente único e avisar o atendimento\n5. Validar o retorno das ONUs e os sinais antes de encerrar"},
+ {nome:"Falha de PPPoE", alarme:"Sessões PPPoE caíram de 900 para 120 no concentrador",
+  passos:[
+   {p:"Por onde começar?",o:[
+    ["Resetar as senhas dos clientes",-10,"Queda em massa não é problema de senha individual."],
+    ["Verificar o concentrador (CPU, interfaces) e os logs",10,"Os logs mostram se é interface, recurso ou autenticação."],
+    ["Pedir para os clientes reiniciarem o roteador",-5,"Aumenta a carga e não resolve a origem."]]},
+   {p:"O log mostra timeout do servidor RADIUS. Próximo passo?",o:[
+    ["Testar o acesso ao RADIUS e se o serviço está ativo",10,"O timeout aponta para rede ou serviço de autenticação."],
+    ["Reiniciar o concentrador",-10,"Derruba quem ainda está conectado."],
+    ["Trocar a faixa de IPs",0,"Não há indício de falta de endereços."]]},
+   {p:"O serviço RADIUS está parado. O que fazer?",o:[
+    ["Desativar a autenticação",-10,"Abre a rede e perde o controle de acesso."],
+    ["Só religar e encerrar",0,"Pode parar de novo se a causa não for vista."],
+    ["Religar, checar disco e logs e acompanhar as reconexões",10,"Restaura o serviço e procura a causa."]]}],
+  runbook:"1. Conferir concentrador, interfaces e logs\n2. Testar conectividade e serviço RADIUS\n3. Restaurar o serviço e verificar a causa (disco, logs, banco)\n4. Acompanhar o retorno das sessões\n5. Registrar o incidente"},
+ {nome:"DNS fora", alarme:"Clientes conectados, mas sites não abrem",
+  passos:[
+   {p:"Qual teste separa melhor o problema?",o:[
+    ["Pingar um IP público e depois resolver um nome",10,"IP responde e nome falha indica DNS."],
+    ["Fazer um teste de velocidade",0,"Não isola a resolução de nomes."],
+    ["Reiniciar o roteador de borda",-10,"Ação de alto impacto sem diagnóstico."]]},
+   {p:"O ping por IP funciona, o nslookup no seu DNS expira. E agora?",o:[
+    ["Abrir chamado na operadora de trânsito",-5,"O trânsito está respondendo."],
+    ["Verificar o serviço e os recursos do servidor DNS",10,"A falha está no resolvedor."],
+    ["Trocar o DNS em cada cliente",0,"Não escala."]]},
+   {p:"O servidor primário travou. Como restabelecer com menor impacto?",o:[
+    ["Direcionar para o DNS secundário e depois recuperar o primário",10,"Restaura o serviço enquanto você investiga."],
+    ["Formatar o primário",-10,"Destrói evidências e demora."],
+    ["Aguardar voltar sozinho",-5,"Os clientes continuam sem navegar."]]}],
+  runbook:"1. Testar conectividade por IP\n2. Testar resolução de nomes (nslookup ou dig)\n3. Verificar serviço e recursos do DNS\n4. Usar o secundário\n5. Recuperar o primário e registrar a causa"}
+];
+
+/* Formato curto: S(pergunta, certa, porquê, ruim, porquê, fraca, porquê) */
+const S=(p,a,ea,b,eb,c,ec)=>({p,o:[[a,10,ea],[b,-10,eb],[c,0,ec]]});
+const C=(nome,alarme,passos,r)=>CENARIOS.push({nome,alarme,passos,runbook:r.map((t,i)=>(i+1)+'. '+t).join('\n')});
+C("Sessão BGP caída","BGP com a operadora A saiu de Established",[
+ S("Primeira verificação?","Ver estado da sessão, interface, ping no peer e logs","Separa falha de enlace de falha de configuração.","Apagar e recriar o peer","Perde evidências e pode piorar.","Só aguardar","A sessão pode não voltar sozinha."),
+ S("O peer não responde ao ping. E o tráfego?","Confirmar que saiu pelo link redundante e medir a ocupação","Protege o cliente enquanto se trata a falha.","Desligar também o outro link","Deixa a rede sem saída.","Reiniciar o roteador de borda","Ação drástica sem indício.")],
+ ["Checar sessão, interface e logs","Validar redundância e ocupação","Abrir chamado na operadora com horário e evidências","Acompanhar o retorno"]);
+C("Lentidão no pico","Reclamações de lentidão às 20h",[
+ S("Como investigar?","Conferir gráficos de uso dos links e interfaces","Mostra onde está o gargalo.","Reiniciar os concentradores","Derruba todos.","Pedir um speedtest a um cliente","Ajuda, mas é só uma amostra."),
+ S("Um uplink está em 100%. E agora?","Redistribuir o tráfego com mudança controlada e reversível","Alivia sem criar outra falha.","Alterar várias rotas sem backup","Risco de queda geral.","Esperar o pico passar","O problema volta amanhã.")],
+ ["Analisar gráficos","Identificar o link saturado","Balancear com plano de retorno","Planejar ampliação"]);
+C("Sinal óptico ruim","ONU de cliente com recepção em -29 dBm",[
+ S("O que verificar primeiro?","Histórico do sinal e das ONUs vizinhas","Indica se é só o cliente ou um trecho.","Trocar a OLT","Não há relação com um único cliente.","Trocar o roteador Wi-Fi","Não altera o sinal óptico."),
+ S("Só este cliente piorou. Próximo passo?","Enviar técnico para checar conector, drop e dobras","São as causas mais comuns no trecho individual.","Aumentar o plano do cliente","Não corrige atenuação.","Reiniciar a ONU várias vezes","Não melhora a fibra.")],
+ ["Comparar histórico e vizinhos","Inspecionar drop, conectores e dobras","Medir com power meter","Registrar o sinal após o reparo"]);
+C("Energia no POP","POP operando na bateria",[
+ S("Prioridade?","Ver autonomia restante e confirmar a falta na concessionária","Define quanto tempo você tem.","Ignorar enquanto está no ar","A bateria vai acabar.","Avisar todos os clientes","Ainda não há queda."),
+ S("Restam 40 minutos. E agora?","Acionar campo com gerador e escalonar","Age antes da queda.","Desligar o nobreak para testar","Derruba o POP na hora.","Esperar mais 30 minutos","Sobra pouco tempo para agir.")],
+ ["Checar autonomia","Contatar a concessionária","Levar gerador com instalação segura","Registrar e revisar baterias"]);
+C("Ataque DDoS","Tráfego de entrada triplicou para um único IP",[
+ S("Como confirmar?","Analisar fluxos: origem, porta, protocolo e destino","Mostra o padrão do ataque.","Desligar o link","Faz o trabalho do atacante.","Olhar só o total do gráfico","Não revela o tipo."),
+ S("É ataque volumétrico. Ação?","Acionar mitigação ou blackhole do IP com a operadora","Protege os demais clientes, sacrificando o alvo se for blackhole.","Liberar mais banda ao IP","Aumenta o dano.","Bloquear só no seu roteador","O link já chega cheio.")],
+ ["Analisar fluxos","Identificar o alvo","Mitigar na origem ou com a operadora","Remover o bloqueio e documentar"]);
+C("Loop na rede","Broadcast alto e switches com CPU em 100%",[
+ S("Onde olhar?","Contadores das portas, MAC flapping e logs de STP","Aponta a porta causadora.","Reiniciar todos os switches","O loop volta e você perde logs.","Aumentar o monitoramento","Não interrompe o loop."),
+ S("Uma porta concentra o broadcast. E agora?","Desativar essa porta e observar a CPU","Contém com impacto limitado.","Desativar o STP","Agrava loops.","Trocar o switch","Prematuro.")],
+ ["Achar a porta pelos contadores","Isolar","Corrigir o cabeamento","Ativar proteção contra loop"]);
+C("Rádio instável","Enlace de rádio oscilando e com perda",[
+ S("O que analisar?","Sinal, SNR, modulação e histórico","Distingue interferência, alinhamento e hardware.","Aumentar a potência ao máximo","Pode piorar e violar limites.","Testar só ping","Mostra o sintoma, não a causa."),
+ S("Sinal estável, mas SNR caiu. Ação?","Fazer site survey e planejar troca de canal","Indica interferência.","Mudar o canal nas duas pontas sem plano","Pode perder o enlace.","Trocar os cabos","Não é o principal indício.")],
+ ["Ler sinal e SNR","Fazer survey","Trocar canal com retorno previsto","Monitorar 24h"]);
+
+const ICONES=['✂️','🔐','🌐','🔀','🐢','🔦','🔋','🛡️','🔁','📡'];
+
+const tela = document.getElementById('tela');
+let c, passo, pontos, inicio, relogio;
+const embaralha = a => a.map(v=>[Math.random(),v]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]);
+const lerRecorde = n => { try{return localStorage.getItem('noc:'+n)}catch(e){return null} };
+const gravar = (n,v) => { try{const r=lerRecorde(n); if(r===null||v>+r) localStorage.setItem('noc:'+n,v)}catch(e){} };
+const tempo = () => Math.floor((Date.now()-inicio)/1000)+'s';
+
+function botao(html, acao){
+  const b=document.createElement('button'); b.innerHTML=html; b.onclick=acao; tela.appendChild(b); return b;
+}
+function menu(){
+  clearInterval(relogio);
+  const feitos=CENARIOS.filter(x=>lerRecorde(x.nome)!==null).length;
+  tela.innerHTML='<div class="topo"><h1>🚨 Plantão NOC</h1><p>O alarme tocou. Resolva sem piorar a situação. Incidentes jogados: '+feitos+' de '+CENARIOS.length+'.</p></div><div class="grade"></div>';
+  const g=tela.querySelector('.grade');
+  CENARIOS.forEach((x,i)=>{
+    const r=lerRecorde(x.nome);
+    g.appendChild(botao('<span class="icone">'+ICONES[i]+'</span><strong>'+x.nome+'</strong><br><span class="suave">'+(r===null?'Novo':'Recorde: '+r+' de '+x.passos.length*10)+'</span>',()=>{c=x;passo=0;pontos=0;inicio=Date.now();jogar()}));
+  });
+}
+function jogar(){
+  clearInterval(relogio);
+  const s=c.passos[passo];
+  tela.innerHTML='<div class="painel alarme"><h2><span class="luz"></span>'+c.alarme+'</h2></div>'+
+    '<div class="placar"><span>Passo '+(passo+1)+' de '+c.passos.length+'</span><span>'+pontos+' pontos</span><span id="t">'+tempo()+'</span></div>'+
+    '<div class="painel"><h2>'+s.p+'</h2></div>';
+  relogio=setInterval(()=>{document.getElementById('t').textContent=tempo()},1000);
+  const opcoes=embaralha(s.o), botoes=[];
+  opcoes.forEach(o=>botoes.push(botao(o[0],()=>{
+    pontos+=o[1];
+    botoes.forEach((b,i)=>{b.disabled=true; if(opcoes[i][1]===10)b.classList.add('certo')});
+    if(o[1]!==10) botoes[opcoes.indexOf(o)].classList.add('errado');
+    const d=document.createElement('div'); d.className='painel';
+    d.innerHTML='<strong>'+(o[1]===10?'Boa decisão':'Não era a melhor')+' ('+(o[1]>0?'+':'')+o[1]+')</strong><p>'+o[2]+'</p>';
+    tela.appendChild(d);
+    const ok=o[1]===10;
+    d.classList.add(ok?'acerto':'erro'); botoes[opcoes.indexOf(o)].classList.add(ok?'acerto':'erro');
+    const selo=document.createElement('div'); selo.className='selo'; selo.textContent=ok?'✅':'❌'; selo.setAttribute('aria-hidden','true');
+    document.body.appendChild(selo); setTimeout(()=>selo.remove(),900);
+    botao(passo+1<c.passos.length?'Próximo passo':'Ver resultado',()=>{passo++; passo<c.passos.length?jogar():fim()}).focus();
+  })));
+}
+function fim(){
+  clearInterval(relogio);
+  gravar(c.nome,pontos);
+  tela.innerHTML='<h1>'+pontos+' de '+c.passos.length*10+' pontos</h1><p class="suave">'+c.nome+' concluído em '+tempo()+'.</p>'+
+    '<div class="painel"><h2>Runbook</h2><pre>'+c.runbook+'</pre></div>';
+  botao('Jogar novamente',()=>{passo=0;pontos=0;inicio=Date.now();jogar()});
+  botao('Escolher outro incidente',menu);
+}
+menu();
+</script>
+</body>
+</html>
