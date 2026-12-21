@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plantão NOC</title>
+<meta name="description" content="Jogo de treino para analistas de NOC/ISP: o alarme toca, você decide o que fazer e vê o runbook no final. 10 incidentes: PON, PPPoE, DNS, BGP, DDoS e mais.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚨</text></svg>">
 <style>
 :root{color-scheme:light;--fundo:#e8eef2;--painel:#fff;--texto:#152733;--suave:#526775;--linha:#b9c8d1;--acao:#0b63a8;--alarme:#c42b1c;--ok:#1d7a4c}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--fundo:#0f1f2b;--painel:#182d3c;--texto:#e6eff5;--suave:#9db3c2;--linha:#35506340;--acao:#6cbcff;--alarme:#ff7a6b;--ok:#67d49b}}
@@ -56,18 +58,18 @@ const CENARIOS = [
    {p:"A OLT mostra perda de sinal (LOS) em todas. Nenhuma indica falta de energia. E agora?",o:[
     ["Trocar o SFP sem outros testes",0,"É possível, mas ainda falta evidência."],
     ["Acionar o campo com a PON, o trecho afetado e o horário da queda",10,"LOS em massa sugere rompimento ou falha no trecho comum. O campo precisa desses dados."],
-    ["Esperar 30 minutos para ver se volta",-5,"A queda em massa não deve ficar sem escalonamento."]]},
+    ["Esperar 30 minutos para ver se volta",-10,"A queda em massa não deve ficar sem escalonamento."]]},
    {p:"O campo foi acionado. O que falta?",o:[
     ["Encerrar o chamado",-10,"O serviço ainda está fora."],
     ["Abrir incidente único e avisar o atendimento",10,"Evita chamados duplicados e informa os clientes."],
-    ["Abrir 18 chamados separados",-5,"Gera ruído e dificulta o acompanhamento."]]}],
+    ["Abrir 18 chamados separados",-10,"Gera ruído e dificulta o acompanhamento."]]}],
   runbook:"1. Conferir status e motivo da queda na OLT\n2. Separar LOS de falta de energia\n3. Acionar o campo com PON, trecho e horário\n4. Abrir incidente único e avisar o atendimento\n5. Validar o retorno das ONUs e os sinais antes de encerrar"},
  {nome:"Falha de PPPoE", alarme:"Sessões PPPoE caíram de 900 para 120 no concentrador",
   passos:[
    {p:"Por onde começar?",o:[
     ["Resetar as senhas dos clientes",-10,"Queda em massa não é problema de senha individual."],
     ["Verificar o concentrador (CPU, interfaces) e os logs",10,"Os logs mostram se é interface, recurso ou autenticação."],
-    ["Pedir para os clientes reiniciarem o roteador",-5,"Aumenta a carga e não resolve a origem."]]},
+    ["Pedir para os clientes reiniciarem o roteador",-10,"Aumenta a carga e não resolve a origem."]]},
    {p:"O log mostra timeout do servidor RADIUS. Próximo passo?",o:[
     ["Testar o acesso ao RADIUS e se o serviço está ativo",10,"O timeout aponta para rede ou serviço de autenticação."],
     ["Reiniciar o concentrador",-10,"Derruba quem ainda está conectado."],
@@ -84,13 +86,13 @@ const CENARIOS = [
     ["Fazer um teste de velocidade",0,"Não isola a resolução de nomes."],
     ["Reiniciar o roteador de borda",-10,"Ação de alto impacto sem diagnóstico."]]},
    {p:"O ping por IP funciona, o nslookup no seu DNS expira. E agora?",o:[
-    ["Abrir chamado na operadora de trânsito",-5,"O trânsito está respondendo."],
+    ["Abrir chamado na operadora de trânsito",-10,"O trânsito está respondendo."],
     ["Verificar o serviço e os recursos do servidor DNS",10,"A falha está no resolvedor."],
     ["Trocar o DNS em cada cliente",0,"Não escala."]]},
    {p:"O servidor primário travou. Como restabelecer com menor impacto?",o:[
     ["Direcionar para o DNS secundário e depois recuperar o primário",10,"Restaura o serviço enquanto você investiga."],
     ["Formatar o primário",-10,"Destrói evidências e demora."],
-    ["Aguardar voltar sozinho",-5,"Os clientes continuam sem navegar."]]}],
+    ["Aguardar voltar sozinho",-10,"Os clientes continuam sem navegar."]]}],
   runbook:"1. Testar conectividade por IP\n2. Testar resolução de nomes (nslookup ou dig)\n3. Verificar serviço e recursos do DNS\n4. Usar o secundário\n5. Recuperar o primário e registrar a causa"}
 ];
 
@@ -99,31 +101,38 @@ const S=(p,a,ea,b,eb,c,ec)=>({p,o:[[a,10,ea],[b,-10,eb],[c,0,ec]]});
 const C=(nome,alarme,passos,r)=>CENARIOS.push({nome,alarme,passos,runbook:r.map((t,i)=>(i+1)+'. '+t).join('\n')});
 C("Sessão BGP caída","BGP com a operadora A saiu de Established",[
  S("Primeira verificação?","Ver estado da sessão, interface, ping no peer e logs","Separa falha de enlace de falha de configuração.","Apagar e recriar o peer","Perde evidências e pode piorar.","Só aguardar","A sessão pode não voltar sozinha."),
- S("O peer não responde ao ping. E o tráfego?","Confirmar que saiu pelo link redundante e medir a ocupação","Protege o cliente enquanto se trata a falha.","Desligar também o outro link","Deixa a rede sem saída.","Reiniciar o roteador de borda","Ação drástica sem indício.")],
+ S("O peer não responde ao ping. E o tráfego?","Confirmar que saiu pelo link redundante e medir a ocupação","Protege o cliente enquanto se trata a falha.","Desligar também o outro link","Deixa a rede sem saída.","Reiniciar o roteador de borda","Ação drástica sem indício."),
+ S("A operadora confirmou falha no trecho dela. O que falta?","Registrar o protocolo do chamado e acompanhar a sessão até Established","Sem protocolo não há cobrança, e a sessão precisa voltar e estabilizar.","Encerrar o incidente","O link principal ainda está fora.","Voltar o tráfego na mão assim que pingar","Pode oscilar e derrubar de novo.")],
  ["Checar sessão, interface e logs","Validar redundância e ocupação","Abrir chamado na operadora com horário e evidências","Acompanhar o retorno"]);
 C("Lentidão no pico","Reclamações de lentidão às 20h",[
  S("Como investigar?","Conferir gráficos de uso dos links e interfaces","Mostra onde está o gargalo.","Reiniciar os concentradores","Derruba todos.","Pedir um speedtest a um cliente","Ajuda, mas é só uma amostra."),
- S("Um uplink está em 100%. E agora?","Redistribuir o tráfego com mudança controlada e reversível","Alivia sem criar outra falha.","Alterar várias rotas sem backup","Risco de queda geral.","Esperar o pico passar","O problema volta amanhã.")],
+ S("Um uplink está em 100%. E agora?","Redistribuir o tráfego com mudança controlada e reversível","Alivia sem criar outra falha.","Alterar várias rotas sem backup","Risco de queda geral.","Esperar o pico passar","O problema volta amanhã."),
+ S("O balanceamento aliviou. Como fechar?","Monitorar o próximo pico e registrar a necessidade de ampliação","Confirma a correção e evita repetir o problema.","Encerrar sem acompanhar","O pico de amanhã pode saturar de novo.","Desfazer o balanceamento","Volta o gargalo.")],
  ["Analisar gráficos","Identificar o link saturado","Balancear com plano de retorno","Planejar ampliação"]);
 C("Sinal óptico ruim","ONU de cliente com recepção em -29 dBm",[
  S("O que verificar primeiro?","Histórico do sinal e das ONUs vizinhas","Indica se é só o cliente ou um trecho.","Trocar a OLT","Não há relação com um único cliente.","Trocar o roteador Wi-Fi","Não altera o sinal óptico."),
- S("Só este cliente piorou. Próximo passo?","Enviar técnico para checar conector, drop e dobras","São as causas mais comuns no trecho individual.","Aumentar o plano do cliente","Não corrige atenuação.","Reiniciar a ONU várias vezes","Não melhora a fibra.")],
+ S("Só este cliente piorou. Próximo passo?","Enviar técnico para checar conector, drop e dobras","São as causas mais comuns no trecho individual.","Aumentar o plano do cliente","Não corrige atenuação.","Reiniciar a ONU várias vezes","Não melhora a fibra."),
+ S("O técnico trocou o conector e o sinal foi para -21 dBm. E agora?","Validar a navegação com o cliente e registrar o novo sinal","Fecha com evidência e histórico para o futuro.","Encerrar sem testar","O cliente pode continuar com falha.","Trocar a ONU por precaução","Sem indício de defeito nela.")],
  ["Comparar histórico e vizinhos","Inspecionar drop, conectores e dobras","Medir com power meter","Registrar o sinal após o reparo"]);
 C("Energia no POP","POP operando na bateria",[
  S("Prioridade?","Ver autonomia restante e confirmar a falta na concessionária","Define quanto tempo você tem.","Ignorar enquanto está no ar","A bateria vai acabar.","Avisar todos os clientes","Ainda não há queda."),
- S("Restam 40 minutos. E agora?","Acionar campo com gerador e escalonar","Age antes da queda.","Desligar o nobreak para testar","Derruba o POP na hora.","Esperar mais 30 minutos","Sobra pouco tempo para agir.")],
+ S("Restam 40 minutos. E agora?","Acionar campo com gerador e escalonar","Age antes da queda.","Desligar o nobreak para testar","Derruba o POP na hora.","Esperar mais 30 minutos","Sobra pouco tempo para agir."),
+ S("A energia voltou antes do fim da bateria. Como encerrar?","Confirmar a recarga do nobreak e registrar o evento","A próxima falta pode vir com a bateria vazia.","Desligar o gerador e sair","Falta confirmar a normalização.","Ignorar o registro","Perde o histórico de autonomia.")],
  ["Checar autonomia","Contatar a concessionária","Levar gerador com instalação segura","Registrar e revisar baterias"]);
 C("Ataque DDoS","Tráfego de entrada triplicou para um único IP",[
  S("Como confirmar?","Analisar fluxos: origem, porta, protocolo e destino","Mostra o padrão do ataque.","Desligar o link","Faz o trabalho do atacante.","Olhar só o total do gráfico","Não revela o tipo."),
- S("É ataque volumétrico. Ação?","Acionar mitigação ou blackhole do IP com a operadora","Protege os demais clientes, sacrificando o alvo se for blackhole.","Liberar mais banda ao IP","Aumenta o dano.","Bloquear só no seu roteador","O link já chega cheio.")],
+ S("É ataque volumétrico. Ação?","Acionar mitigação ou blackhole do IP com a operadora","Protege os demais clientes, sacrificando o alvo se for blackhole.","Liberar mais banda ao IP","Aumenta o dano.","Bloquear só no seu roteador","O link já chega cheio."),
+ S("O ataque cessou. O que fazer com o blackhole?","Remover o bloqueio, validar o acesso ao IP e documentar","Blackhole esquecido vira indisponibilidade permanente.","Manter o bloqueio por segurança","O IP continua fora do ar.","Apagar os logs do ataque","Perde evidência para a operadora.")],
  ["Analisar fluxos","Identificar o alvo","Mitigar na origem ou com a operadora","Remover o bloqueio e documentar"]);
 C("Loop na rede","Broadcast alto e switches com CPU em 100%",[
  S("Onde olhar?","Contadores das portas, MAC flapping e logs de STP","Aponta a porta causadora.","Reiniciar todos os switches","O loop volta e você perde logs.","Aumentar o monitoramento","Não interrompe o loop."),
- S("Uma porta concentra o broadcast. E agora?","Desativar essa porta e observar a CPU","Contém com impacto limitado.","Desativar o STP","Agrava loops.","Trocar o switch","Prematuro.")],
+ S("Uma porta concentra o broadcast. E agora?","Desativar essa porta e observar a CPU","Contém com impacto limitado.","Desativar o STP","Agrava loops.","Trocar o switch","Prematuro."),
+ S("A CPU normalizou com a porta isolada. Próximo passo?","Corrigir o cabeamento, reativar a porta e ativar proteção contra loop","Fecha a causa e previne a repetição.","Reativar a porta sem corrigir","O loop volta na hora.","Deixar a porta desligada para sempre","Pode deixar cliente sem serviço.")],
  ["Achar a porta pelos contadores","Isolar","Corrigir o cabeamento","Ativar proteção contra loop"]);
 C("Rádio instável","Enlace de rádio oscilando e com perda",[
  S("O que analisar?","Sinal, SNR, modulação e histórico","Distingue interferência, alinhamento e hardware.","Aumentar a potência ao máximo","Pode piorar e violar limites.","Testar só ping","Mostra o sintoma, não a causa."),
- S("Sinal estável, mas SNR caiu. Ação?","Fazer site survey e planejar troca de canal","Indica interferência.","Mudar o canal nas duas pontas sem plano","Pode perder o enlace.","Trocar os cabos","Não é o principal indício.")],
+ S("Sinal estável, mas SNR caiu. Ação?","Fazer site survey e planejar troca de canal","Indica interferência.","Mudar o canal nas duas pontas sem plano","Pode perder o enlace.","Trocar os cabos","Não é o principal indício."),
+ S("O canal novo estabilizou o enlace. Como fechar?","Monitorar por 24 horas e registrar sinal e SNR finais","Interferência pode voltar em outro horário.","Encerrar na hora","Sem janela de observação.","Voltar ao canal antigo","Era o canal com interferência.")],
  ["Ler sinal e SNR","Fazer survey","Trocar canal com retorno previsto","Monitorar 24h"]);
 
 const ICONES=['✂️','🔐','🌐','🔀','🐢','🔦','🔋','🛡️','🔁','📡'];
