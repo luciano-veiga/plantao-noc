@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plantão NOC</title>
-<meta name="description" content="Jogo de treino para analistas de NOC/ISP: o alarme toca, você decide o que fazer e vê o runbook no final. 10 incidentes: PON, PPPoE, DNS, BGP, DDoS e mais.">
+<meta name="description" content="Jogo de treino para analistas de NOC/ISP: o alarme toca, você decide o que fazer e vê o runbook no final. 11 incidentes: PON, PPPoE, DNS, BGP, DDoS, borda saturada e mais.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚨</text></svg>">
 <style>
 :root{color-scheme:light;--fundo:#e8eef2;--painel:#fff;--texto:#152733;--suave:#526775;--linha:#b9c8d1;--acao:#0b63a8;--alarme:#c42b1c;--ok:#1d7a4c}
@@ -134,8 +134,13 @@ C("Rádio instável","Enlace de rádio oscilando e com perda",[
  S("Sinal estável, mas SNR caiu. Ação?","Fazer site survey e planejar troca de canal","Indica interferência.","Mudar o canal nas duas pontas sem plano","Pode perder o enlace.","Trocar os cabos","Não é o principal indício."),
  S("O canal novo estabilizou o enlace. Como fechar?","Monitorar por 24 horas e registrar sinal e SNR finais","Interferência pode voltar em outro horário.","Encerrar na hora","Sem janela de observação.","Voltar ao canal antigo","Era o canal com interferência.")],
  ["Ler sinal e SNR","Fazer survey","Trocar canal com retorno previsto","Monitorar 24h"]);
+C("Borda saturada no pico","CPU do roteador de borda em 98% no horário de pico, PPPoE caindo",[
+ S("Primeira verificação?","CPU, tabela de conexões do CGNAT e tráfego de broadcast","Separa saturação de plano de controle de falta de banda.","Reiniciar o roteador de borda","Derruba todo mundo no pico e não mostra a causa.","Aumentar a banda do trânsito","CPU saturada não é falta de banda."),
+ S("O NetFlow está em 1:1 e a tabela de NAT está cheia de conexão morta. E agora?","Sampling no NetFlow e revisar os timeouts do CGNAT","Coletar tudo em caixa saturada piora a CPU. Timeout longo segura conexão morta.","Desligar o CGNAT","Cliente sem tradução fica sem navegar.","Coletar ainda mais detalhes","Mais coleta, mais CPU queimada."),
+ S("A CPU baixou, mas continua alta no pico. Próximo passo?","Proteger o plano de controle e registrar o que foi ajustado","CoPP, policer ou ACL em hardware seguram o lixo longe da CPU. Registro evita repetir o susto.","Encerrar sem registrar","Sem registro, o próximo plantão começa do zero.","Trocar o roteador na hora","Troca sem diagnóstico pode repetir o problema.")],
+ ["Conferir CPU, tabela de conexões e broadcast","Verificar sampling do NetFlow, nunca 1:1 em caixa saturada","Revisar timeouts do CGNAT e MSS no PPPoE","Proteger o plano de controle (CoPP, policer, ACL em hardware)","Acompanhar o próximo pico e registrar os ajustes"]);
 
-const ICONES=['✂️','🔐','🌐','🔀','🐢','🔦','🔋','🛡️','🔁','📡'];
+const ICONES=['✂️','🔐','🌐','🔀','🐢','🔦','🔋','🛡️','🔁','📡','🔥'];
 
 const tela = document.getElementById('tela');
 let c, passo, pontos, inicio, relogio;
