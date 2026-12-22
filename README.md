@@ -3,7 +3,7 @@
 Jogo de treino para analistas de NOC/ISP: o alarme toca, você decide o que fazer e vê o runbook no final.
 
 ## Cenários
-10 incidentes: PON, PPPoE, DNS, BGP, lentidão, sinal óptico, energia no POP, DDoS, loop e rádio.
+11 incidentes: PON, PPPoE, DNS, BGP, lentidão, sinal óptico, energia no POP, DDoS, loop, rádio e borda saturada.
 
 ## Como rodar
 Abra o `index.html` no navegador.
