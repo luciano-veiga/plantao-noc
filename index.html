@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Plantão NOC</title>
-<meta name="description" content="Jogo de treino para analistas de NOC/ISP: o alarme toca, você decide o que fazer e vê o runbook no final. 11 incidentes: PON, PPPoE, DNS, BGP, DDoS, borda saturada e mais.">
+<title>Plantão NOC 2.0</title>
+<meta name="description" content="Jogo de treino para analistas de NOC/ISP: o alarme toca, você decide o que fazer e vê o runbook no final. 16 incidentes: PON, PPPoE, DNS, BGP, DDoS, CGNAT, DHCP, borda saturada e mais. Modo Plantão Completo com 5 incidentes sorteados.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚨</text></svg>">
 <style>
 :root{color-scheme:light;--fundo:#e8eef2;--painel:#fff;--texto:#152733;--suave:#526775;--linha:#b9c8d1;--acao:#0b63a8;--alarme:#c42b1c;--ok:#1d7a4c}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--fundo:#0f1f2b;--painel:#182d3c;--texto:#e6eff5;--suave:#9db3c2;--linha:#35506340;--acao:#6cbcff;--alarme:#ff7a6b;--ok:#67d49b}}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--fundo:#0f1f2b;--painel:#182d3c;--texto:#e6eff5;--suave:#9db3c2;--linha:#355063;--acao:#6cbcff;--alarme:#ff7a6b;--ok:#67d49b}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--fundo);color:var(--texto);font:16px/1.5 system-ui,sans-serif}
 main{max-width:760px;margin:auto;padding:20px 16px}
@@ -54,28 +54,28 @@ const CENARIOS = [
    {p:"Qual é a primeira ação?",o:[
     ["Verificar na OLT o status das ONUs e o motivo da queda",10,"Primeiro confirme o alcance e a causa: falta de sinal ou falta de energia."],
     ["Reiniciar a OLT",-10,"Derruba todos os clientes, inclusive os das PONs saudáveis."],
-    ["Ligar para cada cliente",0,"Consome tempo e não mostra a causa."]]},
+    ["Ligar para os clientes afetados e pedir que confiram as luzes da ONU",0,"Consome tempo e não mostra a causa."]]},
    {p:"A OLT mostra perda de sinal (LOS) em todas. Nenhuma indica falta de energia. E agora?",o:[
-    ["Trocar o SFP sem outros testes",0,"É possível, mas ainda falta evidência."],
+    ["Trocar o SFP da PON 0/3 imediatamente, antes de fazer qualquer outro teste",0,"É possível, mas ainda falta evidência."],
     ["Acionar o campo com a PON, o trecho afetado e o horário da queda",10,"LOS em massa sugere rompimento ou falha no trecho comum. O campo precisa desses dados."],
     ["Esperar 30 minutos para ver se volta",-10,"A queda em massa não deve ficar sem escalonamento."]]},
    {p:"O campo foi acionado. O que falta?",o:[
     ["Encerrar o chamado",-10,"O serviço ainda está fora."],
     ["Abrir incidente único e avisar o atendimento",10,"Evita chamados duplicados e informa os clientes."],
-    ["Abrir 18 chamados separados",-10,"Gera ruído e dificulta o acompanhamento."]]}],
+    ["Abrir um chamado separado para cada uma das 18 ONUs e distribuir entre a equipe",-10,"Gera ruído e dificulta o acompanhamento."]]}],
   runbook:"1. Conferir status e motivo da queda na OLT\n2. Separar LOS de falta de energia\n3. Acionar o campo com PON, trecho e horário\n4. Abrir incidente único e avisar o atendimento\n5. Validar o retorno das ONUs e os sinais antes de encerrar"},
  {nome:"Falha de PPPoE", alarme:"Sessões PPPoE caíram de 900 para 120 no concentrador",
   passos:[
    {p:"Por onde começar?",o:[
     ["Resetar as senhas dos clientes",-10,"Queda em massa não é problema de senha individual."],
     ["Verificar o concentrador (CPU, interfaces) e os logs",10,"Os logs mostram se é interface, recurso ou autenticação."],
-    ["Pedir para os clientes reiniciarem o roteador",-10,"Aumenta a carga e não resolve a origem."]]},
+    ["Publicar um aviso pedindo que todos os clientes reiniciem o roteador",-10,"Aumenta a carga e não resolve a origem."]]},
    {p:"O log mostra timeout do servidor RADIUS. Próximo passo?",o:[
     ["Testar o acesso ao RADIUS e se o serviço está ativo",10,"O timeout aponta para rede ou serviço de autenticação."],
     ["Reiniciar o concentrador",-10,"Derruba quem ainda está conectado."],
-    ["Trocar a faixa de IPs",0,"Não há indício de falta de endereços."]]},
+    ["Ampliar a faixa de IPs do concentrador para liberar novas sessões",0,"Não há indício de falta de endereços."]]},
    {p:"O serviço RADIUS está parado. O que fazer?",o:[
-    ["Desativar a autenticação",-10,"Abre a rede e perde o controle de acesso."],
+    ["Desativar temporariamente a autenticação para todos voltarem a navegar",-10,"Abre a rede e perde o controle de acesso."],
     ["Só religar e encerrar",0,"Pode parar de novo se a causa não for vista."],
     ["Religar, checar disco e logs e acompanhar as reconexões",10,"Restaura o serviço e procura a causa."]]}],
   runbook:"1. Conferir concentrador, interfaces e logs\n2. Testar conectividade e serviço RADIUS\n3. Restaurar o serviço e verificar a causa (disco, logs, banco)\n4. Acompanhar o retorno das sessões\n5. Registrar o incidente"},
@@ -83,67 +83,93 @@ const CENARIOS = [
   passos:[
    {p:"Qual teste separa melhor o problema?",o:[
     ["Pingar um IP público e depois resolver um nome",10,"IP responde e nome falha indica DNS."],
-    ["Fazer um teste de velocidade",0,"Não isola a resolução de nomes."],
+    ["Fazer um teste de velocidade em um cliente afetado e comparar com o plano",0,"Não isola a resolução de nomes."],
     ["Reiniciar o roteador de borda",-10,"Ação de alto impacto sem diagnóstico."]]},
    {p:"O ping por IP funciona, o nslookup no seu DNS expira. E agora?",o:[
-    ["Abrir chamado na operadora de trânsito",-10,"O trânsito está respondendo."],
+    ["Abrir chamado urgente na operadora de trânsito informando que os sites não abrem",-10,"O trânsito está respondendo."],
     ["Verificar o serviço e os recursos do servidor DNS",10,"A falha está no resolvedor."],
     ["Trocar o DNS em cada cliente",0,"Não escala."]]},
    {p:"O servidor primário travou. Como restabelecer com menor impacto?",o:[
     ["Direcionar para o DNS secundário e depois recuperar o primário",10,"Restaura o serviço enquanto você investiga."],
     ["Formatar o primário",-10,"Destrói evidências e demora."],
-    ["Aguardar voltar sozinho",-10,"Os clientes continuam sem navegar."]]}],
+    ["Manter o apontamento atual e aguardar o primário se recuperar sozinho",-10,"Os clientes continuam sem navegar."]]}],
   runbook:"1. Testar conectividade por IP\n2. Testar resolução de nomes (nslookup ou dig)\n3. Verificar serviço e recursos do DNS\n4. Usar o secundário\n5. Recuperar o primário e registrar a causa"}
 ];
 
 /* Formato curto: S(pergunta, certa, porquê, ruim, porquê, fraca, porquê) */
-const S=(p,a,ea,b,eb,c,ec)=>({p,o:[[a,10,ea],[b,-10,eb],[c,0,ec]]});
+const S=(p,a,ea,b,eb,c,ec,pc=0)=>({p,o:[[a,10,ea],[b,-10,eb],[c,pc,ec]]});
 const C=(nome,alarme,passos,r)=>CENARIOS.push({nome,alarme,passos,runbook:r.map((t,i)=>(i+1)+'. '+t).join('\n')});
 C("Sessão BGP caída","BGP com a operadora A saiu de Established",[
- S("Primeira verificação?","Ver estado da sessão, interface, ping no peer e logs","Separa falha de enlace de falha de configuração.","Apagar e recriar o peer","Perde evidências e pode piorar.","Só aguardar","A sessão pode não voltar sozinha."),
- S("O peer não responde ao ping. E o tráfego?","Confirmar que saiu pelo link redundante e medir a ocupação","Protege o cliente enquanto se trata a falha.","Desligar também o outro link","Deixa a rede sem saída.","Reiniciar o roteador de borda","Ação drástica sem indício."),
- S("A operadora confirmou falha no trecho dela. O que falta?","Registrar o protocolo do chamado e acompanhar a sessão até Established","Sem protocolo não há cobrança, e a sessão precisa voltar e estabilizar.","Encerrar o incidente","O link principal ainda está fora.","Voltar o tráfego na mão assim que pingar","Pode oscilar e derrubar de novo.")],
+ S("Primeira verificação?","Ver estado da sessão, interface, ping no peer e logs","Separa falha de enlace de falha de configuração.","Apagar o peer e recriar toda a configuração da sessão a partir do modelo padrão","Perde evidências e pode piorar.","Só aguardar","A sessão pode não voltar sozinha."),
+ S("O peer não responde ao ping. E o tráfego?","Confirmar que saiu pelo link redundante e medir a ocupação","Protege o cliente enquanto se trata a falha.","Desligar também o outro link","Deixa a rede sem saída.","Reiniciar o roteador de borda","Ação drástica sem indício.",-10),
+ S("A operadora confirmou falha no trecho dela. O que falta?","Registrar o protocolo do chamado e acompanhar a sessão até Established","Sem protocolo não há cobrança, e a sessão precisa voltar e estabilizar.","Encerrar o incidente","O link principal ainda está fora.","Forçar o tráfego de volta ao link principal assim que o peer responder ao ping","Pode oscilar e derrubar de novo.")],
  ["Checar sessão, interface e logs","Validar redundância e ocupação","Abrir chamado na operadora com horário e evidências","Acompanhar o retorno"]);
 C("Lentidão no pico","Reclamações de lentidão às 20h",[
- S("Como investigar?","Conferir gráficos de uso dos links e interfaces","Mostra onde está o gargalo.","Reiniciar os concentradores","Derruba todos.","Pedir um speedtest a um cliente","Ajuda, mas é só uma amostra."),
- S("Um uplink está em 100%. E agora?","Redistribuir o tráfego com mudança controlada e reversível","Alivia sem criar outra falha.","Alterar várias rotas sem backup","Risco de queda geral.","Esperar o pico passar","O problema volta amanhã."),
+ S("Como investigar?","Conferir gráficos de uso dos links e interfaces","Mostra onde está o gargalo.","Reiniciar os concentradores um a um para redistribuir as sessões no pico","Derruba todos.","Pedir um speedtest a um cliente","Ajuda, mas é só uma amostra."),
+ S("Um uplink está em 100%. E agora?","Redistribuir o tráfego com mudança controlada e reversível","Alivia sem criar outra falha.","Alterar de uma só vez as rotas de vários prefixos para os outros uplinks","Risco de queda geral.","Esperar o pico passar","O problema volta amanhã."),
  S("O balanceamento aliviou. Como fechar?","Monitorar o próximo pico e registrar a necessidade de ampliação","Confirma a correção e evita repetir o problema.","Encerrar sem acompanhar","O pico de amanhã pode saturar de novo.","Desfazer o balanceamento","Volta o gargalo.")],
  ["Analisar gráficos","Identificar o link saturado","Balancear com plano de retorno","Planejar ampliação"]);
 C("Sinal óptico ruim","ONU de cliente com recepção em -29 dBm",[
- S("O que verificar primeiro?","Histórico do sinal e das ONUs vizinhas","Indica se é só o cliente ou um trecho.","Trocar a OLT","Não há relação com um único cliente.","Trocar o roteador Wi-Fi","Não altera o sinal óptico."),
- S("Só este cliente piorou. Próximo passo?","Enviar técnico para checar conector, drop e dobras","São as causas mais comuns no trecho individual.","Aumentar o plano do cliente","Não corrige atenuação.","Reiniciar a ONU várias vezes","Não melhora a fibra."),
+ S("O que verificar primeiro?","Histórico do sinal e das ONUs vizinhas","Indica se é só o cliente ou um trecho.","Trocar a OLT","Não há relação com um único cliente.","Trocar o roteador Wi-Fi do cliente por um modelo mais novo e testar de novo","Não altera o sinal óptico."),
+ S("Só este cliente piorou. Próximo passo?","Enviar técnico para checar conector, drop e dobras","São as causas mais comuns no trecho individual.","Aumentar a velocidade do plano do cliente para compensar a perda de sinal","Não corrige atenuação.","Reiniciar a ONU várias vezes","Não melhora a fibra."),
  S("O técnico trocou o conector e o sinal foi para -21 dBm. E agora?","Validar a navegação com o cliente e registrar o novo sinal","Fecha com evidência e histórico para o futuro.","Encerrar sem testar","O cliente pode continuar com falha.","Trocar a ONU por precaução","Sem indício de defeito nela.")],
  ["Comparar histórico e vizinhos","Inspecionar drop, conectores e dobras","Medir com power meter","Registrar o sinal após o reparo"]);
 C("Energia no POP","POP operando na bateria",[
- S("Prioridade?","Ver autonomia restante e confirmar a falta na concessionária","Define quanto tempo você tem.","Ignorar enquanto está no ar","A bateria vai acabar.","Avisar todos os clientes","Ainda não há queda."),
- S("Restam 40 minutos. E agora?","Acionar campo com gerador e escalonar","Age antes da queda.","Desligar o nobreak para testar","Derruba o POP na hora.","Esperar mais 30 minutos","Sobra pouco tempo para agir."),
+ S("Prioridade?","Ver autonomia restante e confirmar a falta na concessionária","Define quanto tempo você tem.","Ignorar enquanto está no ar","A bateria vai acabar.","Disparar aviso de indisponibilidade para todos os clientes atendidos pelo POP","Ainda não há queda."),
+ S("Restam 40 minutos. E agora?","Acionar campo com gerador e escalonar","Age antes da queda.","Desligar o nobreak rapidamente para testar se a energia da rua já voltou","Derruba o POP na hora.","Esperar mais 30 minutos","Sobra pouco tempo para agir."),
  S("A energia voltou antes do fim da bateria. Como encerrar?","Confirmar a recarga do nobreak e registrar o evento","A próxima falta pode vir com a bateria vazia.","Desligar o gerador e sair","Falta confirmar a normalização.","Ignorar o registro","Perde o histórico de autonomia.")],
  ["Checar autonomia","Contatar a concessionária","Levar gerador com instalação segura","Registrar e revisar baterias"]);
 C("Ataque DDoS","Tráfego de entrada triplicou para um único IP",[
- S("Como confirmar?","Analisar fluxos: origem, porta, protocolo e destino","Mostra o padrão do ataque.","Desligar o link","Faz o trabalho do atacante.","Olhar só o total do gráfico","Não revela o tipo."),
- S("É ataque volumétrico. Ação?","Acionar mitigação ou blackhole do IP com a operadora","Protege os demais clientes, sacrificando o alvo se for blackhole.","Liberar mais banda ao IP","Aumenta o dano.","Bloquear só no seu roteador","O link já chega cheio."),
- S("O ataque cessou. O que fazer com o blackhole?","Remover o bloqueio, validar o acesso ao IP e documentar","Blackhole esquecido vira indisponibilidade permanente.","Manter o bloqueio por segurança","O IP continua fora do ar.","Apagar os logs do ataque","Perde evidência para a operadora.")],
+ S("Como confirmar?","Analisar fluxos: origem, porta, protocolo e destino","Mostra o padrão do ataque.","Desligar o link","Faz o trabalho do atacante.","Acompanhar o gráfico de tráfego total da borda até o padrão ficar claro","Não revela o tipo."),
+ S("É ataque volumétrico. Ação?","Acionar mitigação ou blackhole do IP com a operadora","Protege os demais clientes, sacrificando o alvo se for blackhole.","Liberar mais banda ao IP","Aumenta o dano.","Criar uma regra de firewall no seu roteador de borda para bloquear o IP atacado","O link já chega cheio."),
+ S("O ataque cessou. O que fazer com o blackhole?","Remover o bloqueio, validar o acesso ao IP e documentar","Blackhole esquecido vira indisponibilidade permanente.","Manter o bloqueio por segurança","O IP continua fora do ar.","Apagar os logs do ataque","Perde evidência para a operadora.",-10)],
  ["Analisar fluxos","Identificar o alvo","Mitigar na origem ou com a operadora","Remover o bloqueio e documentar"]);
 C("Loop na rede","Broadcast alto e switches com CPU em 100%",[
- S("Onde olhar?","Contadores das portas, MAC flapping e logs de STP","Aponta a porta causadora.","Reiniciar todos os switches","O loop volta e você perde logs.","Aumentar o monitoramento","Não interrompe o loop."),
- S("Uma porta concentra o broadcast. E agora?","Desativar essa porta e observar a CPU","Contém com impacto limitado.","Desativar o STP","Agrava loops.","Trocar o switch","Prematuro."),
+ S("Onde olhar?","Contadores das portas, MAC flapping e logs de STP","Aponta a porta causadora.","Reiniciar em sequência todos os switches do segmento para limpar as tabelas MAC","O loop volta e você perde logs.","Aumentar o monitoramento","Não interrompe o loop."),
+ S("Uma porta concentra o broadcast. E agora?","Desativar essa porta e observar a CPU","Contém com impacto limitado.","Desativar o STP no segmento para interromper o recálculo da topologia","Agrava loops.","Trocar o switch","Prematuro."),
  S("A CPU normalizou com a porta isolada. Próximo passo?","Corrigir o cabeamento, reativar a porta e ativar proteção contra loop","Fecha a causa e previne a repetição.","Reativar a porta sem corrigir","O loop volta na hora.","Deixar a porta desligada para sempre","Pode deixar cliente sem serviço.")],
  ["Achar a porta pelos contadores","Isolar","Corrigir o cabeamento","Ativar proteção contra loop"]);
 C("Rádio instável","Enlace de rádio oscilando e com perda",[
- S("O que analisar?","Sinal, SNR, modulação e histórico","Distingue interferência, alinhamento e hardware.","Aumentar a potência ao máximo","Pode piorar e violar limites.","Testar só ping","Mostra o sintoma, não a causa."),
- S("Sinal estável, mas SNR caiu. Ação?","Fazer site survey e planejar troca de canal","Indica interferência.","Mudar o canal nas duas pontas sem plano","Pode perder o enlace.","Trocar os cabos","Não é o principal indício."),
+ S("O que analisar?","Sinal, SNR, modulação e histórico","Distingue interferência, alinhamento e hardware.","Aumentar a potência de transmissão das duas pontas até o limite do equipamento","Pode piorar e violar limites.","Testar só ping","Mostra o sintoma, não a causa."),
+ S("Sinal estável, mas SNR caiu. Ação?","Fazer site survey e planejar troca de canal","Indica interferência.","Testar canais ao vivo nas duas pontas até encontrar um que pareça melhor","Pode perder o enlace.","Trocar os cabos","Não é o principal indício."),
  S("O canal novo estabilizou o enlace. Como fechar?","Monitorar por 24 horas e registrar sinal e SNR finais","Interferência pode voltar em outro horário.","Encerrar na hora","Sem janela de observação.","Voltar ao canal antigo","Era o canal com interferência.")],
  ["Ler sinal e SNR","Fazer survey","Trocar canal com retorno previsto","Monitorar 24h"]);
 C("Borda saturada no pico","CPU do roteador de borda em 98% no horário de pico, PPPoE caindo",[
- S("Primeira verificação?","CPU, tabela de conexões do CGNAT e tráfego de broadcast","Separa saturação de plano de controle de falta de banda.","Reiniciar o roteador de borda","Derruba todo mundo no pico e não mostra a causa.","Aumentar a banda do trânsito","CPU saturada não é falta de banda."),
- S("O NetFlow está em 1:1 e a tabela de NAT está cheia de conexão morta. E agora?","Sampling no NetFlow e revisar os timeouts do CGNAT","Coletar tudo em caixa saturada piora a CPU. Timeout longo segura conexão morta.","Desligar o CGNAT","Cliente sem tradução fica sem navegar.","Coletar ainda mais detalhes","Mais coleta, mais CPU queimada."),
+ S("Primeira verificação?","CPU, tabela de conexões do CGNAT e tráfego de broadcast","Separa saturação de plano de controle de falta de banda.","Reiniciar o roteador de borda","Derruba todo mundo no pico e não mostra a causa.","Contratar mais banda de trânsito para aliviar o processamento no pico","CPU saturada não é falta de banda."),
+ S("O NetFlow está em 1:1 e a tabela de NAT está cheia de conexão morta. E agora?","Sampling no NetFlow e revisar os timeouts do CGNAT","Coletar tudo em caixa saturada piora a CPU. Timeout longo segura conexão morta.","Desligar o CGNAT","Cliente sem tradução fica sem navegar.","Aumentar o nível de detalhe do NetFlow para descobrir a origem das conexões","Mais coleta, mais CPU queimada."),
  S("A CPU baixou, mas continua alta no pico. Próximo passo?","Proteger o plano de controle e registrar o que foi ajustado","CoPP, policer ou ACL em hardware seguram o lixo longe da CPU. Registro evita repetir o susto.","Encerrar sem registrar","Sem registro, o próximo plantão começa do zero.","Trocar o roteador na hora","Troca sem diagnóstico pode repetir o problema.")],
- ["Conferir CPU, tabela de conexões e broadcast","Verificar sampling do NetFlow, nunca 1:1 em caixa saturada","Revisar timeouts do CGNAT e MSS no PPPoE","Proteger o plano de controle (CoPP, policer, ACL em hardware)","Acompanhar o próximo pico e registrar os ajustes"]);
+ ["Conferir CPU, tabela de conexões e broadcast","Verificar sampling do NetFlow, nunca 1:1 em caixa saturada","Revisar timeouts do CGNAT","Proteger o plano de controle (CoPP, policer, ACL em hardware)","Acompanhar o próximo pico e registrar os ajustes"]);
 
-const ICONES=['✂️','🔐','🌐','🔀','🐢','🔦','🔋','🛡️','🔁','📡','🔥'];
+C("DHCP sem resposta","Clientes de um bairro pegando 169.254.x.x",[
+ S("O que o 169.254 indica?","Falta de lease DHCP, o cliente se deu um IP APIPA","Sem resposta do DHCP, o sistema inventa endereço local.","DNS lento","APIPA é endereço, não resolução.","Wi-Fi fraco","O IP mostra falha de endereçamento."),
+ S("Primeira verificação?","Relay DHCP, pool de endereços e servidor DHCP","Relay quebrado ou pool cheio derruba o bairro inteiro.","Reiniciar o switch core para forçar a renovação dos endereços do bairro","Impacto enorme sem diagnóstico.","Configurar manualmente um DNS público nos equipamentos dos clientes afetados","Sem IP válido, DNS não resolve o problema."),
+ S("O pool estava cheio de leases mortos. Como fechar?","Limpar leases expirados, revisar tempo de lease e validar clientes novos","Corrige a causa e evita repetir no próximo pico.","Desligar o DHCP","Cliente fica sem IP de vez.","Aumentar a banda","Banda não cria endereço.")],
+ ["Confirmar APIPA 169.254","Checar relay, pool e servidor DHCP","Revisar tempo de lease e leases mortos","Validar cliente novo pegando IP"]);
+C("CGNAT sem porta","Novos fluxos falhando no pico, conexões antigas seguem",[
+ S("Qual sintoma aponta esgotamento de portas?","Fluxo novo falha e fluxo antigo continua","Porta de tradução acabou para conexão nova.","Site específico fora","Isso aponta destino, não CGNAT.","Ping alto em um cliente","Latência isolada não prova porta."),
+ S("Primeira ação segura?","Medir uso de portas por bloco e revisar timeouts","Mostra se falta bloco ou se conexão morta segura porta.","Passar todos os clientes do bloco para NAT um para um até o pico terminar","Consome IPv4 sem necessidade.","Desligar o log","Log não é a causa principal."),
+ S("Como fechar sem repetir amanhã?","Dimensionar bloco por cliente e acompanhar o próximo pico","CGNAT precisa de margem para o horário de pico.","Timeout infinito","Segura porta morta e piora.","Ignorar, pico passa","Amanhã o pico volta.")],
+ ["Confirmar falha só em fluxo novo","Medir portas por bloco","Revisar timeouts TCP e UDP","Dimensionar bloco e monitorar pico"]);
+C("BGP prefix limit","Peer BGP resetou após anúncio novo",[
+ S("Primeira verificação?","Logs do peer, quantidade anunciada e filtro aplicado","Prefix limit costuma ser proteção, não defeito.","Remover o filtro de entrada e aceitar todas as rotas para a sessão voltar","Remove proteção e pode derrubar a caixa.","Trocar o ASN","Não resolve anúncio errado."),
+ S("Anunciamos prefixo que não devia sair. E agora?","Corrigir filtro de saída e validar origem antes de reativar","Anúncio errado quebra confiança e sessão.","Aplicar AS path prepend em todos os anúncios para reduzir a preferência","Não corrige prefixo indevido.","Reiniciar a borda","Sessão volta com o mesmo erro."),
+ S("Sessão voltou. Como encerrar?","Monitorar estabilidade, registrar prefixos e revisar o filtro","Fecha com evidência e previne repetição.","Encerrar na hora","Pode cair de novo no próximo anúncio.","Remover o limite","Proteção existe por motivo.",-10)],
+ ["Ler log do reset","Conferir quantidade e origem dos prefixos","Corrigir filtro de saída","Monitorar sessão e registrar"]);
+C("OLT inteira offline","Todos os clientes de uma OLT sumiram de uma vez",[
+ S("O que falha total sugere?","Energia, uplink ou a própria OLT","Quando tudo cai junto, olhe o ponto comum.","ONU de um cliente","Um cliente não derruba a OLT.","VLAN de um plano","Não explica queda total."),
+ S("Primeira verificação?","Energia do local, uplink e acesso de gerência da OLT","Separa falta de energia de falha de enlace.","Enviar técnicos para trocar as ONUs dos primeiros clientes que reclamarem","Troca em massa sem causa.","Limpar cache","Não traz OLT de volta."),
+ S("Era energia e voltou. Como fechar?","Validar ONUs retornando, sinais e registrar autonomia","Retorno em massa também precisa de conferência.","Reiniciar a OLT de novo","Derruba quem já voltou.","Encerrar sem validar","Cliente pode ficar preso fora.")],
+ ["Confirmar alcance total","Checar energia, uplink e gerência","Acionar campo se necessário","Validar retorno e sinais"]);
+C("DNS recursivo aberto","Consultas externas chegando no seu resolvedor",[
+ S("Qual é o risco?","Amplificação DDoS usando seu servidor","Recursivo aberto vira arma contra terceiros.","Cliente navegar mais rápido","Velocidade não justifica exposição.","TTL maior","TTL não fecha recursão."),
+ S("Ação correta?","Fechar recursão para fora e manter só clientes autorizados","Resolvedor atende sua rede, não a internet inteira.","Desligar o serviço DNS até descobrir de onde vêm as consultas externas","Cliente fica sem resolver nome.","Trocar o domínio","Não muda a exposição."),
+ S("Como validar o fechamento?","Testar consulta externa recusada e cliente interno resolvendo","Confirma proteção sem quebrar o serviço.","Abrir de novo para testar","Reexpõe o servidor.","Só olhar o gráfico","Gráfico não prova regra.")],
+ ["Identificar consultas externas","Fechar recursão externa","Manter acesso dos clientes","Testar fora e dentro"]);
+
+const ICONES=['✂️','🔐','🌐','🔀','🐢','🔦','🔋','🛡️','🔁','📡','🔥','🧭','🔢','🚧','🏢','🧱'];
 
 const tela = document.getElementById('tela');
-let c, passo, pontos, inicio, relogio;
+let c, passo, pontos, inicio, relogio, fila=[], totalPlantao=0, feitosPlantao=0;
 const embaralha = a => a.map(v=>[Math.random(),v]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]);
 const lerRecorde = n => { try{return localStorage.getItem('noc:'+n)}catch(e){return null} };
 const gravar = (n,v) => { try{const r=lerRecorde(n); if(r===null||v>+r) localStorage.setItem('noc:'+n,v)}catch(e){} };
@@ -153,10 +179,10 @@ function botao(html, acao){
   const b=document.createElement('button'); b.innerHTML=html; b.onclick=acao; tela.appendChild(b); return b;
 }
 function menu(){
-  clearInterval(relogio);
+  clearInterval(relogio); fila=[]; feitosPlantao=0; totalPlantao=0;
   const feitos=CENARIOS.filter(x=>lerRecorde(x.nome)!==null).length;
-  tela.innerHTML='<div class="topo"><h1>🚨 Plantão NOC</h1><p>O alarme tocou. Resolva sem piorar a situação. Incidentes jogados: '+feitos+' de '+CENARIOS.length+'.</p></div><div class="grade"></div>';
-  const g=tela.querySelector('.grade');
+  tela.innerHTML='<div class="topo"><h1>🚨 Plantão NOC 2.0</h1><p>O alarme tocou. Resolva sem piorar a situação. Incidentes jogados: '+feitos+' de '+CENARIOS.length+'.</p></div>'; botao('<strong>▶ Plantão Completo</strong><br><span class="suave">5 incidentes sorteados, pontuação e patente no final</span>',plantaoCompleto); const grade=document.createElement('div'); grade.className='grade'; tela.appendChild(grade);
+  const g=grade;
   CENARIOS.forEach((x,i)=>{
     const r=lerRecorde(x.nome);
     g.appendChild(botao('<span class="icone">'+ICONES[i]+'</span><strong>'+x.nome+'</strong><br><span class="suave">'+(r===null?'Novo':'Recorde: '+r+' de '+x.passos.length*10)+'</span>',()=>{c=x;passo=0;pontos=0;inicio=Date.now();jogar()}));
@@ -166,9 +192,10 @@ function jogar(){
   clearInterval(relogio);
   const s=c.passos[passo];
   tela.innerHTML='<div class="painel alarme"><h2><span class="luz"></span>'+c.alarme+'</h2></div>'+
-    '<div class="placar"><span>Passo '+(passo+1)+' de '+c.passos.length+'</span><span>'+pontos+' pontos</span><span id="t">'+tempo()+'</span></div>'+
+    '<div class="placar"><span>Passo '+(passo+1)+' de '+c.passos.length+'</span><span>'+pontos+' pontos</span><span id="t" aria-live="off">'+tempo()+'</span></div>'+
     '<div class="painel"><h2>'+s.p+'</h2></div>';
   relogio=setInterval(()=>{document.getElementById('t').textContent=tempo()},1000);
+  tela.prepend(botao('← Voltar ao menu',()=>{const msg=(fila.length||feitosPlantao>0)?'Abandonar o Plantão Completo e voltar ao menu?':'Abandonar este cenário e voltar ao menu?'; if(!confirm(msg))return; menu();}));
   const opcoes=embaralha(s.o), botoes=[];
   opcoes.forEach(o=>botoes.push(botao(o[0],()=>{
     pontos+=o[1];
@@ -189,9 +216,16 @@ function fim(){
   gravar(c.nome,pontos);
   tela.innerHTML='<h1>'+pontos+' de '+c.passos.length*10+' pontos</h1><p class="suave">'+c.nome+' concluído em '+tempo()+'.</p>'+
     '<div class="painel"><h2>Runbook</h2><pre>'+c.runbook+'</pre></div>';
-  botao('Jogar novamente',()=>{passo=0;pontos=0;inicio=Date.now();jogar()});
-  botao('Escolher outro incidente',menu);
+  if(fila.length||feitosPlantao>0){totalPlantao+=pontos; feitosPlantao++; botao(fila.length?'Próximo incidente do plantão ('+(feitosPlantao+1)+' de 5)':'Ver resultado do plantão',proximoPlantao);} else {botao('Jogar novamente',()=>{passo=0;pontos=0;inicio=Date.now();jogar()}); botao('Escolher outro incidente',menu);}
 }
+function plantaoCompleto(){fila=embaralha(CENARIOS.slice()).slice(0,5); totalPlantao=0; feitosPlantao=0; proximoPlantao();}
+function proximoPlantao(){ if(!fila.length){fimPlantao();return;} c=fila.shift(); passo=0; pontos=0; inicio=Date.now(); jogar(); }
+function patente(p){return p>=140?'Lenda do Plantão':p>=110?'Analista N3':p>=80?'Analista N2':p>=50?'Analista N1':'Estagiário corajoso';}
+function fimPlantao(){clearInterval(relogio); tela.innerHTML='<div class="topo"><h1>🏁 Fim do plantão</h1><p>'+totalPlantao+' de 150 pontos. Patente: <strong>'+patente(totalPlantao)+'</strong>.</p></div>'; const txt='Fiz '+totalPlantao+' de 150 pontos no Plantão NOC 2.0 e fechei como '+patente(totalPlantao)+'. Bora testar seu plantão?'; botao('Compartilhar resultado',()=>{const url='https://luciano-veiga.github.io/plantao-noc/', manual=()=>prompt('Copie o resultado:',txt+' '+url);
+  if(navigator.share) navigator.share({title:'Plantão NOC 2.0',text:txt,url}).catch(e=>{if(e.name!=='AbortError')manual()});
+  else if(navigator.clipboard) navigator.clipboard.writeText(txt+' '+url).then(()=>alert('Resultado copiado.'),manual);
+  else manual();}); botao('Jogar outro plantão',plantaoCompleto); botao('Escolher incidente avulso',menu);}
+
 menu();
 </script>
 </body>
